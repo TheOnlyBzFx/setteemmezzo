@@ -303,6 +303,21 @@ tr.mzt td.n{color:var(--gold)}
 .sh.xc tfoot td.lg{font-size:12.5px}
 .sh.xc .mzd{font-size:11px}
 .sh.xc .mv button{width:20px;font-size:10px}
+.stats{margin:14px 0}
+.stats h3{margin:6px 0 4px}
+.stats h4{margin:16px 0 6px;font-size:15px}
+table.st{width:100%;border-collapse:collapse;font-size:13px}
+table.st th{color:var(--muted);font-weight:600;padding:4px 2px;border-bottom:1px solid #3a3a3a}
+table.st td{text-align:center;padding:5px 2px;border-bottom:1px solid #2c2c2c;line-height:1.15}
+table.st td.nm{text-align:left;white-space:nowrap;max-width:96px;overflow:hidden;text-overflow:ellipsis}
+table.st td b{display:block;font-size:15px}
+table.st td small{font-size:10px;white-space:nowrap}
+table.st td.tt{background:#232321}
+.sbox{background:#232321;border:1px solid #333;border-radius:12px;padding:8px 10px;margin-bottom:8px}
+.sl{font-size:12px;font-weight:700;color:var(--gold);margin-bottom:4px}
+.srow{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px}
+.sdet{margin-top:6px}
+.sdet summary{cursor:pointer;font-weight:700;padding:10px 0;color:var(--gold)}
 .li.dealer{border-color:#6b5a2a;background:#2f2a1d;cursor:default}
 .warn{background:#3a2320;border:1px solid #7a2e24;color:#ffb4a8;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}
 .ok{background:#1f3328;border:1px solid #2f6b4c;color:#a8e6c4;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}
@@ -751,7 +766,7 @@ function tableHTML() {
     }
     if (closed) {
       const n = a1 - a0 + 1, c = G.cuts[a1];
-      const head = `<tr class="mzh" onclick="toggleMz(${a0})"><td colspan="${P.length + 1}"><div class="mzlab"><span class="arr">${open ? '▾' : '▸'}</span> Mazzo ${si + 1} · ${n} ${n === 1 ? 'turno' : 'turni'} <span class="muted">· firmato da ${esc(c.signer)}</span></div></td></tr>`;
+      const head = `<tr class="mzh" data-a0="${a0}" onclick="toggleMz(${a0})"><td colspan="${P.length + 1}"><div class="mzlab"><span class="arr">${open ? '▾' : '▸'}</span> Mazzo ${si + 1} · ${n} ${n === 1 ? 'turno' : 'turni'} <span class="muted">· firmato da ${esc(c.signer)}</span></div></td></tr>`;
       const tots = `<tr class="mzt" onclick="toggleMz(${a0})"><td class="n">Σ</td>${P.map((_, i) => { const d = run[i] - start[i];
         return `<td><div class="mzd">${fmt(run[i])}</div></td>`; }).join('')}</tr>`;
       body += head + (open ? rows + `<tr class="cut"><td colspan="${P.length + 1}"><div class="cutbox"><span>🃏 È uscita la matta · firmato da <b>${esc(c.signer)}</b></span>${c.sig ? `<img src="${c.sig}" alt="firma">` : ''}</div></td></tr>` : '') + tots;
@@ -766,7 +781,13 @@ function tableHTML() {
     <tbody>${body}</tbody>
     <tfoot><tr><td class="n">Σ</td>${tot.map(t => `<td class="${sgn(t)} ${fmt(t).length >= 5 ? 'lg' : ''}">${fmt(t)}</td>`).join('')}</tr></tfoot></table>`;
 }
-function toggleMz(a0) { S.mzOpen = S.mzOpen || {}; S.mzOpen[a0] = !S.mzOpen[a0]; render(); }
+function toggleMz(a0) {
+  S.mzOpen = S.mzOpen || {}; S.mzOpen[a0] = !S.mzOpen[a0];
+  const tw = $('#tw'), old = tw ? tw.scrollTop : 0;
+  render();
+  const tw2 = $('#tw'), row = tw2 && tw2.querySelector(`tr.mzh[data-a0="${a0}"]`);
+  if (tw2) tw2.scrollTop = row ? Math.max(0, row.offsetTop - (tw2.querySelector('thead')?.offsetHeight || 0) - 4) : old;
+}
 function afterGameRender(keep) {
   const tw = $('#tw');
   const c = !keep && tw && tw.querySelector('td.cur');
@@ -803,7 +824,7 @@ function betsSheet() {
     // primo passo del mazzo: si sceglie il mazziere
     return `<div class="who"><span class="we">🃏</span><span><div class="wl">Mano ${w.idx + 1} · nuovo mazzo</div><div class="wn">Chi fa il mazziere?</div></span></div>
       <div class="grid g2">${P.map((p, k) => `<button class="btn" style="padding:14px 8px;font-size:17px" onclick="pickDealer(${k})">${esc(p.emoji)} ${esc(p.name)}</button>`).join('')}</div>
-      <div class="row">${cancelBtn()}</div>`;
+      <div class="row">${canUndoNext() ? `<button class="btn sm" onclick="undoNext()">◀ Torna alla fine della mano ${w.idx}</button>` : ''}${cancelBtn()}</div>`;
   }
   if (!w.review) {
     const i = w.i;
@@ -820,7 +841,7 @@ function betsSheet() {
       <div class="row">
         ${!first && !w.single ? `<button class="btn sm ghost" onclick="betNav(-1)">◀ Indietro</button>` : ''}
         ${w.single ? `<button class="btn sm ghost" onclick="toReview()">${backLabel()}</button>` : ''}
-        ${first && !w.single && prev && prev.stage === 'done' && !G.cuts[w.idx - 1] && onlyDealer && dealerOf(prev) === (dealerTaken ? dIdx : dealerOf(prev)) ? `<button class="btn sm" onclick="copyPrevBets()">↺ Stesse puntate della mano ${w.idx}</button>` : ''}
+        ${canUndoNext() && first && onlyDealer ? `<button class="btn sm" onclick="undoNext()">◀ Torna alla fine della mano ${w.idx}</button>` : ''}
         ${dealerTaken && !w.single && !w.ret ? `<button class="btn sm ghost" onclick="changeDealer()">🃏 Cambia mazziere</button>` : ''}
         ${cancelBtn()}
       </div>`;
@@ -941,6 +962,7 @@ function allN(key, n) { const w = G.w; nonDealers(G.hands[w.idx]).forEach(i => w
 function confirmRes() {
   const w = G.w, h = G.hands[w.idx];
   h.res = { ...w.draft }; h.stage = 'done';
+  if (w.sc) h.sc = w.sc; else if (!w.ret) delete h.sc;
   G.w = w.ret || { mode: 'after', idx: w.idx };
   backGioc();
   commit();
@@ -965,6 +987,23 @@ function nextHand(keepDealer = true) {
   commit();
 }
 function matta() { G.w = { mode: 'sign', idx: G.w.idx }; commit(); }
+// mano appena aperta (nessuna puntata ancora): si può tornare alla schermata di fine mano precedente
+function canUndoNext() {
+  const w = G.w, idx = w.idx;
+  if (G.editOf || w.mode !== 'bets' || w.ret || w.single || w.review || idx !== G.hands.length - 1 || idx < 1) return false;
+  if (G.hands[idx].stage !== 'bets' || G.hands[idx - 1].stage !== 'done') return false;
+  return Object.values(w.draft || {}).every(v => v === 'M');
+}
+function undoNext() {
+  if (!canUndoNext()) return;
+  const idx = G.w.idx;
+  G.hands.pop();
+  if (G.cuts[idx - 1]) delete G.cuts[idx - 1];   // annulla anche la matta appena firmata
+  if (G.last4 && G.last4.start >= idx) delete G.last4;
+  G.w = { mode: 'after', idx: idx - 1 };
+  commit();
+  toast('Sei tornato alla fine della mano ' + idx);
+}
 
 /* --- 5. matta + firma --- */
 function signSheet() {
@@ -1274,8 +1313,53 @@ function askEnd() {
     <div class="${sum === 0 ? 'ok' : 'warn'}">Somma di tutti: ${sum} ${sum === 0 ? '· i conti tornano ✓' : '⚠️'}</div>
     <p>${fism ? 'Confermando, questi risultati vengono <b>aggiunti alla classifica FISM</b>.' : 'Partita a cazz de cane: confermando <b>non</b> viene salvato niente.'}</p>
     <button class="btn red" onclick="closeModal();endSession()">✓ Conferma fine sessione</button>
-    <button class="btn" onclick="closeModal()">◀ Torna alla partita</button>`);
+    <button class="btn" onclick="closeModal()">◀ Torna alla partita</button>
+    <details class="sdet"><summary>📊 Statistiche della partita</summary>${statsHTML()}</details>`);
 }
+/* ===== STATISTICHE DELLA PARTITA ===== */
+function statsHTML() {
+  const P = G.players, done = G.hands.map((h, idx) => ({ h, idx })).filter(x => x.h.stage === 'done');
+  const VAL = [10, 20, 30, 40, 50];
+  const bet = P.map(() => ({})), mazzD = P.map(() => ({ d: 0, t: 0, incasso: 0 })), plD = P.map(() => ({ d: 0, t: 0 }));
+  const moves = [];
+  done.forEach(({ h, idx }) => {
+    const d = dealerOf(h), nd = nonDealers(h);
+    const ns = nd.map(i => rDelta(1, h.res[i]));
+    // double/triple da mazzo: scorciatoia usata, oppure tutti a −2 / −3
+    let mz = h.sc === 'D' ? 2 : h.sc === 'T' ? 3 : 0;
+    if (!mz && ns.length && ns.every(n => n === -2)) mz = 2;
+    if (!mz && ns.length && ns.every(n => n === -3)) mz = 3;
+    if (mz && d >= 0) { mazzD[d][mz === 2 ? 'd' : 't']++; mazzD[d].incasso += pDelta(h, d); }
+    nd.forEach(i => {
+      const b = h.bets[i], n = rDelta(1, h.res[i]);
+      if (typeof b !== 'number') return;
+      const c = bet[i][b] = bet[i][b] || { n: 0, v: 0, p: 0 };
+      c.n++; if (n > 0) c.v++; else if (n < 0) c.p++;
+      if (n === 2) plD[i].d++; if (n === 3) plD[i].t++;
+    });
+    P.forEach((_, i) => { const v = pDelta(h, i); if (v) moves.push({ i, v, idx, m: h.bets[i] === 'M' }); });
+  });
+  const cell = c => c ? `<b>${c.n}</b><small><span class="pos-c">${c.v}✓</span> <span class="neg-c">${c.p}✗</span></small>` : '<span class="muted">–</span>';
+  const tot = i => VAL.reduce((a, v) => { const c = bet[i][v]; if (c) { a.n += c.n; a.v += c.v; a.p += c.p; } return a; }, { n: 0, v: 0, p: 0 });
+  const mazzRows = P.map((p, i) => ({ p, ...mazzD[i] })).filter(x => x.d || x.t);
+  const plRows = P.map((p, i) => ({ p, ...plD[i] })).filter(x => x.d || x.t);
+  const top = arr => arr.slice(0, 5).map((x, k) => `<li><span class="pos">${k + 1}</span><span class="em">${esc(P[x.i].emoji)}</span><span class="nm">${esc(P[x.i].name)}<span class="sub">mano ${x.idx + 1}${x.m ? ' · 🃏 da mazziere' : ''}</span></span><span class="sc ${sgn(x.v)}">${fmt(x.v)}</span></li>`).join('');
+  const wins = moves.filter(x => x.v > 0).sort((a, b) => b.v - a.v), losses = moves.filter(x => x.v < 0).sort((a, b) => a.v - b.v);
+  return `<div class="stats">
+    <h3>📊 Statistiche della partita</h3>
+    <h4>🎯 Puntate</h4>
+    <div style="overflow-x:auto"><table class="st"><tr><th></th>${VAL.map(v => `<th>${v}</th>`).join('')}<th>Tot</th></tr>
+      ${P.map((p, i) => `<tr><td class="nm">${esc(p.emoji)} ${esc(p.name)}</td>${VAL.map(v => `<td>${cell(bet[i][v])}</td>`).join('')}<td class="tt">${cell(tot(i).n ? tot(i) : null)}</td></tr>`).join('')}</table></div>
+    <p class="muted" style="font-size:12px;margin:4px 0 0">Numero di puntate per valore · ✓ vinte · ✗ perse</p>
+    <h4>💥 Double e triple</h4>
+    <div class="sbox"><div class="sl">🃏 Da mazzo</div>${mazzRows.length ? mazzRows.map(x => `<div class="srow"><span>${esc(x.p.emoji)} ${esc(x.p.name)}</span><span>${x.d ? `<b>${x.d}</b> double` : ''}${x.d && x.t ? ' · ' : ''}${x.t ? `<b>${x.t}</b> triple` : ''} <small class="${sgn(x.incasso)}">${fmt(x.incasso)}</small></span></div>`).join('') : '<div class="muted">Nessuno</div>'}</div>
+    <div class="sbox"><div class="sl">🙋 Dei giocatori</div>${plRows.length ? plRows.map(x => `<div class="srow"><span>${esc(x.p.emoji)} ${esc(x.p.name)}</span><span>${x.d ? `<b>${x.d}</b> double` : ''}${x.d && x.t ? ' · ' : ''}${x.t ? `<b>${x.t}</b> triple` : ''}</span></div>`).join('') : '<div class="muted">Nessuno</div>'}
+      <div class="muted" style="font-size:11px;margin-top:4px">Contati dai risultati +2 (double) e +3 (triple): anche 2 o 3 piste vinte finiscono qui</div></div>
+    <h4>🏆 Top 5 vincite</h4>${wins.length ? `<ol class="rank">${top(wins)}</ol>` : '<p class="muted">Nessuna</p>'}
+    <h4>💸 Top 5 perdite</h4>${losses.length ? `<ol class="rank">${top(losses)}</ol>` : '<p class="muted">Nessuna</p>'}
+  </div>`;
+}
+
 function endSession() {
   const tot = totals(), done = G.hands.filter(h => h.stage === 'done').length;
   G.ended = true; G.endedAt = Date.now(); G.final = tot; G.mani = done;
@@ -1301,6 +1385,7 @@ function summaryHTML() {
     <ol class="rank">${order.map((o, i) => `<li><span class="pos">${i + 1}</span><span class="em">${esc(o.p.emoji)}</span><span class="nm">${esc(o.p.name)}${G.type === 'fism' ? `<span class="sub">classifica ${fmt(rk[o.p.id] ?? 0)}</span>` : ''}</span><span class="sc ${sgn(o.t)}">${fmt(o.t)}</span></li>`).join('')}</ol>
     <div class="${sum === 0 ? 'ok' : 'warn'}">Somma di tutti: ${sum} ${sum === 0 ? '· i conti tornano ✓' : '⚠️'}</div>
     <div class="gasbox">${gaugeSVG(Math.max(...tot) - Math.min(...tot))}</div>
+    ${statsHTML()}
     ${G.type === 'fism'
       ? (pending ? `<div class="warn">⏳ Non ancora salvata in classifica (manca la connessione?). Resta in memoria e riprovo in automatico.</div><button class="btn" onclick="flushPending().then(render)">Riprova ora</button>`
                  : `<div class="ok">✅ Salvata nella classifica FISM${SYNC === 'local' ? ' (su questo telefono)' : ''}</div>`)
@@ -1498,7 +1583,7 @@ function norm(o) { if (Array.isArray(o)) { const r = {}; o.forEach((v, i) => { i
 function packTable() {
   const cuts = {}; Object.entries(G.cuts || {}).forEach(([k, c]) => { if (c) cuts[k] = { signer: c.signer }; });
   return { players: G.players.map(({ id, name, emoji }) => ({ id, name, emoji })),
-           hands: G.hands.filter(h => h.stage === 'done').map(h => ({ bets: h.bets, res: h.res })), cuts };
+           hands: G.hands.filter(h => h.stage === 'done').map(h => h.sc ? { bets: h.bets, res: h.res, sc: h.sc } : { bets: h.bets, res: h.res }), cuts };
 }
 function allSessions() {
   const all = { ...(REG?.sessioni || {}) };
@@ -1530,7 +1615,7 @@ function openHist(id) {
     const t = r.tabella, cuts = {};
     Object.entries(norm(t.cuts)).forEach(([k, c]) => cuts[k] = { signer: c.signer });
     G = { id: r.id, editOf: r.id, orig: r, type: 'fism', players: (t.players || []).map(p => ({ ...p, isNew: false })),
-          hands: (t.hands || []).map(h => ({ bets: norm(h.bets), res: norm(h.res), stage: 'done' })), cuts, w: { mode: 'hist' } };
+          hands: (t.hands || []).map(h => ({ bets: norm(h.bets), res: norm(h.res), stage: 'done', ...(h.sc ? { sc: h.sc } : {}) })), cuts, w: { mode: 'hist' } };
     G.origHands = JSON.stringify(G.hands);
     S.view = 'game'; commit();
   } else {
